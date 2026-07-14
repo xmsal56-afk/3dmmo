@@ -6,10 +6,11 @@
 <title>Pixel Realm 3D</title>
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
-body{background:#000;overflow:hidden;font-family:'Courier New',monospace}
+body{background:#000;overflow:hidden;font-family:'Courier New',monospace;cursor:default}
 canvas{display:block}
 #ui{position:fixed;inset:0;pointer-events:none;z-index:10}
-#chat{position:absolute;bottom:50px;left:10px;right:10px}
+#crosshair{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);color:rgba(255,255,255,0.5);font-size:24px;pointer-events:none}
+#chat{position:absolute;bottom:50px;left:10px;right:10px;max-width:500px}
 #chat-msgs{background:rgba(0,0,0,0.5);border-radius:8px;padding:8px;max-height:100px;overflow-y:auto;color:#ccc;font-size:12px;margin-bottom:4px}
 #chat-input{width:100%;padding:8px 12px;border:none;border-radius:8px;background:rgba(0,0,0,0.7);color:#fff;font-size:13px;outline:none;pointer-events:all;font-family:inherit}
 #hud{position:absolute;top:10px;left:10px;color:#fff;font-size:13px;text-shadow:0 0 10px rgba(0,0,0,0.9)}
@@ -20,7 +21,7 @@ canvas{display:block}
 #xp-bar{height:6px;background:linear-gradient(90deg,#3498db,#9b59b6);border-radius:3px;transition:width 0.3s;margin-top:3px}
 #xp-bg{background:rgba(0,0,0,0.4);border-radius:3px;overflow:hidden}
 #hud-labels{color:#fff;font-size:10px;text-align:right;margin-top:3px;text-shadow:0 0 5px rgba(0,0,0,0.9)}
-#overlay{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(0,0,0,0.9);z-index:100;transition:opacity 0.6s}
+#overlay{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(0,0,0,0.92);z-index:100;transition:opacity 0.6s}
 #overlay.hidden{opacity:0;pointer-events:none}
 #overlay h1{color:#FFD700;font-size:48px;margin-bottom:6px;text-shadow:0 0 30px rgba(255,215,0,0.3)}
 #overlay p{color:#888;margin-bottom:20px;font-size:14px}
@@ -28,24 +29,26 @@ canvas{display:block}
 #overlay input:focus{border-color:#FFD700}
 #overlay button{margin-top:10px;padding:12px 40px;font-size:16px;border:none;border-radius:8px;background:#FFD700;color:#111;font-weight:bold;cursor:pointer;font-family:inherit;pointer-events:all}
 #overlay button:hover{background:#FFC000}
-#controls{position:absolute;bottom:120px;right:10px;color:rgba(255,255,255,0.25);font-size:10px;text-align:right;line-height:1.5}
+#controls{position:absolute;bottom:120px;right:10px;color:rgba(255,255,255,0.2);font-size:10px;text-align:right;line-height:1.5}
+#click-hint{position:absolute;bottom:50%;left:50%;transform:translate(-50%,50%);color:rgba(255,255,255,0.15);font-size:14px;text-align:center;pointer-events:none;transition:opacity 1s}
 #inv-panel{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:50;background:rgba(10,10,30,0.95);border:2px solid #555;border-radius:12px;padding:20px;min-width:260px;display:none;pointer-events:all;backdrop-filter:blur(4px)}
 #inv-panel.open{display:block}
 #inv-panel h3{color:#FFD700;margin-bottom:12px;text-align:center;font-size:16px}
 #inv-grid{display:flex;flex-wrap:wrap;gap:5px;justify-content:center}
 .inv-slot{width:48px;height:48px;background:rgba(255,255,255,0.05);border:1px solid #444;border-radius:8px;display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:22px;transition:0.15s}
 .inv-slot:hover{background:rgba(255,255,255,0.12);border-color:#888}
-#name-tag{position:absolute;bottom:50%;left:50%;transform:translate(-50%,0);color:#fff;font-size:12px;font-weight:bold;text-shadow:0 0 8px rgba(0,0,0,0.9);white-space:nowrap;pointer-events:none}
 </style>
 </head>
 <body>
 <div id="overlay">
  <h1>🏰 Pixel Realm 3D</h1>
- <p>A small 3D multiplayer world</p>
+ <p>Click to look around · WASD to move</p>
  <input id="name-input" type="text" placeholder="Enter your name..." maxlength="16" autofocus>
  <button id="join-btn">⚔️ Enter</button>
 </div>
 <div id="ui">
+ <div id="crosshair">+</div>
+ <div id="click-hint">Click to look around</div>
  <div id="hud">
   <div>⚔️ Lv.<span id="hud-lvl">1</span> · 👥 <span id="hud-players">0</span> · 🪙 <span id="hud-gold">0</span></div>
  </div>
@@ -58,7 +61,7 @@ canvas{display:block}
   <div id="chat-msgs"></div>
   <input id="chat-input" type="text" placeholder="Chat..." maxlength="60">
  </div>
- <div id="controls">WASD move · SPACE attack · E pickup<br>I inventory · ENTER chat</div>
+ <div id="controls">WASD move · SPACE attack · E pickup<br>I inventory · Mouse look · ENTER chat</div>
 </div>
 <div id="inv-panel">
  <h3>🎒 Inventory</h3>
@@ -69,14 +72,15 @@ canvas{display:block}
 <script type="importmap">
 {
   "imports": {
-    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
   }
 }
 </script>
 
 <script type="module">
 import * as THREE from 'three';
-import { OrbitControls } from 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/controls/OrbitControls.js';
+// No more PointerLockControls
 
 // --- DOM refs ---
 const overlay=document.getElementById("overlay"),nameInput=document.getElementById("name-input"),joinBtn=document.getElementById("join-btn");
@@ -85,13 +89,16 @@ const hpFill=document.getElementById("hp-fill"),hpText=document.getElementById("
 const xpBar=document.getElementById("xp-bar"),xpText=document.getElementById("xp-text");
 const hudLvl=document.getElementById("hud-lvl"),hudPlayers=document.getElementById("hud-players"),hudGold=document.getElementById("hud-gold");
 const invPanel=document.getElementById("inv-panel"),invGrid=document.getElementById("inv-grid");
+const clickHint=document.getElementById("click-hint"),crosshair=document.getElementById("crosshair");
 
 // --- Three.js Setup ---
 const scene=new THREE.Scene();
 scene.background=new THREE.Color(0x1a1a2e);
-scene.fog=new THREE.Fog(0x1a1a2e,30,60);
+scene.fog=new THREE.Fog(0x1a1a2e,40,80);
 
-const camera=new THREE.PerspectiveCamera(60,window.innerWidth/window.innerHeight,0.1,100);
+const camera=new THREE.PerspectiveCamera(70,window.innerWidth/window.innerHeight,0.1,100);
+camera.position.set(0,1.6,5);
+
 const renderer=new THREE.WebGLRenderer({antialias:true});
 renderer.setSize(window.innerWidth,window.innerHeight);
 renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));
@@ -101,147 +108,203 @@ renderer.toneMapping=THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure=1.2;
 document.body.prepend(renderer.domElement);
 
+// --- Third-person camera controls (right-click to orbit) ---
+let cameraYaw=0,cameraPitch=-0.3,cameraDist=5;
+let isOrbiting=false,lastMX=0,lastMY=0;
+const ORBIT_SPEED=0.005;
+
+renderer.domElement.addEventListener('mousedown',(e)=>{
+ if(e.button===2){isOrbiting=true;lastMX=e.clientX;lastMY=e.clientY;e.preventDefault();crosshair.style.opacity='1'}
+});
+renderer.domElement.addEventListener('mousemove',(e)=>{
+ if(isOrbiting){
+  const dx=e.clientX-lastMX,dy=e.clientY-lastMY;
+  cameraYaw-=dx*ORBIT_SPEED;
+  cameraPitch=Math.max(-1,Math.min(0.5,cameraPitch-dy*ORBIT_SPEED));
+  lastMX=e.clientX;lastMY=e.clientY
+ }
+});
+renderer.domElement.addEventListener('mouseup',(e)=>{
+ if(e.button===2){isOrbiting=false;crosshair.style.opacity='0.3'}
+});
+renderer.domElement.addEventListener('contextmenu',(e)=>e.preventDefault());
+
+function updateCamera(targetX,targetY,targetZ){
+ const dist=cameraDist;
+ const cx=targetX+dist*Math.sin(cameraYaw)*Math.cos(cameraPitch);
+ const cy=targetY+1.6+dist*Math.sin(cameraPitch);
+ const cz=targetZ+dist*Math.cos(cameraYaw)*Math.cos(cameraPitch);
+ camera.position.lerp(new THREE.Vector3(cx,cy,cz),0.15);
+ camera.lookAt(targetX,targetY+1.2,targetZ)
+}
+// Helper to get forward direction relative to camera yaw
+function getCameraDir(){
+ return{
+  forward:new THREE.Vector3(-Math.sin(cameraYaw),0,-Math.cos(cameraYaw)),
+  right:new THREE.Vector3(Math.cos(cameraYaw),0,-Math.sin(cameraYaw))
+ }
+}
+
 // --- Lighting ---
-const ambient=new THREE.AmbientLight(0x404060,0.6);
-scene.add(ambient);
-
-const hemi=new THREE.HemisphereLight(0x87ceeb,0x3a2d1a,0.8);
-scene.add(hemi);
-
+scene.add(new THREE.AmbientLight(0x404060,0.6));
+scene.add(new THREE.HemisphereLight(0x87ceeb,0x3a2d1a,0.8));
 const sun=new THREE.DirectionalLight(0xffeedd,1.8);
-sun.position.set(15,25,10);
-sun.castShadow=true;
-sun.shadow.mapSize.width=2048;
-sun.shadow.mapSize.height=2048;
-sun.shadow.camera.near=0.1;
-sun.shadow.camera.far=50;
-sun.shadow.camera.left=-30;
-sun.shadow.camera.right=30;
-sun.shadow.camera.top=30;
-sun.shadow.camera.bottom=-30;
+sun.position.set(15,25,10);sun.castShadow=true;
+sun.shadow.mapSize.width=2048;sun.shadow.mapSize.height=2048;
+sun.shadow.camera.near=0.1;sun.shadow.camera.far=50;
+sun.shadow.camera.left=-30;sun.shadow.camera.right=30;
+sun.shadow.camera.top=30;sun.shadow.camera.bottom=-30;
 scene.add(sun);
+scene.add(new THREE.DirectionalLight(0x8888ff,0.3).position.set(-10,10,-10));
 
-const fill=new THREE.DirectionalLight(0x8888ff,0.3);
-fill.position.set(-10,10,-10);
-scene.add(fill);
+// --- Room ---
+const RS=10,WH=4;
+const floor=new THREE.Mesh(new THREE.PlaneGeometry(RS*2,RS*2),new THREE.MeshStandardMaterial({color:0x5a4a3a,roughness:0.9}));
+floor.rotation.x=-Math.PI/2;floor.receiveShadow=true;scene.add(floor);
+const grid=new THREE.GridHelper(RS*2,RS*2,0x8B7355,0x7a6a4a);grid.position.y=0.05;scene.add(grid);
 
-// --- Room (20x20 floor) ---
-const ROOM_SIZE=10;
-const WALL_HEIGHT=4;
-
-// Floor
-const floorGeo=new THREE.PlaneGeometry(ROOM_SIZE*2,ROOM_SIZE*2);
-const floorMat=new THREE.MeshStandardMaterial({color:0x5a4a3a,roughness:0.9,metalness:0});
-const floor=new THREE.Mesh(floorGeo,floorMat);
-floor.rotation.x=-Math.PI/2;
-floor.receiveShadow=true;
-scene.add(floor);
-
-// Grid pattern on floor
-const gridHelper=new THREE.GridHelper(ROOM_SIZE*2,ROOM_SIZE*2,0x8B7355,0x7a6a4a);
-gridHelper.position.y=0.05;
-scene.add(gridHelper);
-
-// Walls
-const wallMat=new THREE.MeshStandardMaterial({color:0x6a5a4a,roughness:0.8,metalness:0});
-function addWall(x,y,z,w,h,d,color){
- const mat=color?new THREE.MeshStandardMaterial({color,roughness:0.7,metalness:0}):wallMat;
- const geo=new THREE.BoxGeometry(w,h,d);
- const mesh=new THREE.Mesh(geo,mat);
- mesh.position.set(x,y,z);
- mesh.castShadow=true;
- mesh.receiveShadow=true;
- scene.add(mesh);return mesh
-}
-// Back wall
-addWall(0,WALL_HEIGHT/2,-ROOM_SIZE,ROOM_SIZE*2,WALL_HEIGHT,0.3);
-// Left wall
-addWall(-ROOM_SIZE,WALL_HEIGHT/2,0,0.3,WALL_HEIGHT,ROOM_SIZE*2);
-// Right wall  
-addWall(ROOM_SIZE,WALL_HEIGHT/2,0,0.3,WALL_HEIGHT,ROOM_SIZE*2);
-// Front wall with door opening
-addWall(-ROOM_SIZE*0.6,WALL_HEIGHT/2,ROOM_SIZE,ROOM_SIZE*0.8,WALL_HEIGHT,0.3); // left section
-addWall(ROOM_SIZE*0.6,WALL_HEIGHT/2,ROOM_SIZE,ROOM_SIZE*0.8,WALL_HEIGHT,0.3); // right section
-addWall(0,WALL_HEIGHT-0.5,ROOM_SIZE,1.8,0.5,0.3); // top beam
-
-// Door frame
-const doorMat=new THREE.MeshStandardMaterial({color:0x8B5A2B});
-addWall(-0.9,1,ROOM_SIZE-0.1,0.15,2,0.3,0x8B5A2B); // left jamb
-addWall(0.9,1,ROOM_SIZE-0.1,0.15,2,0.3,0x8B5A2B); // right jamb
-
+const wM=new THREE.MeshStandardMaterial({color:0x6a5a4a,roughness:0.8});
+function wall(x,y,z,w,h,d,c){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),c?new THREE.MeshStandardMaterial({color:c,roughness:0.7}):wM);m.position.set(x,y,z);m.castShadow=m.receiveShadow=true;scene.add(m)}
+wall(0,WH/2,-RS,RS*2,WH,0.3);
+wall(-RS,WH/2,0,0.3,WH,RS*2);
+wall(RS,WH/2,0,0.3,WH,RS*2);
+wall(-RS*0.6,WH/2,RS,RS*0.8,WH,0.3);
+wall(RS*0.6,WH/2,RS,RS*0.8,WH,0.3);
+wall(0,WH-0.5,RS,1.8,0.5,0.3);
+wall(-0.9,1,RS-0.1,0.15,2,0.3,0x8B5A2B);
+wall(0.9,1,RS-0.1,0.15,2,0.3,0x8B5A2B);
 // Ceiling beams
-const beamMat=new THREE.MeshStandardMaterial({color:0x5a3a2a,roughness:0.9});
-for(let x=-ROOM_SIZE+2;x<ROOM_SIZE;x+=3.5){
- const b=new THREE.Mesh(new THREE.BoxGeometry(0.3,0.2,ROOM_SIZE*1.8),beamMat);
- b.position.set(x,WALL_HEIGHT-0.1,0);scene.add(b)
+for(let x=-RS+2;x<RS;x+=3.5){
+ const b=new THREE.Mesh(new THREE.BoxGeometry(0.3,0.2,RS*1.8),new THREE.MeshStandardMaterial({color:0x5a3a2a,roughness:0.9}));
+ b.position.set(x,WH-0.1,0);scene.add(b)
 }
 
-// --- Furniture ---
-function addTable(x,z){
- const tMat=new THREE.MeshStandardMaterial({color:0x6a4a2a,roughness:0.8});
- const top=new THREE.Mesh(new THREE.BoxGeometry(2,0.1,1.2),tMat);
- top.position.set(x,0.8,z);top.castShadow=true;top.receiveShadow=true;scene.add(top);
- for(let dx of[-0.8,0.8])for(let dz of[-0.4,0.4]){
-  const leg=new THREE.Mesh(new THREE.BoxGeometry(0.1,0.8,0.1),tMat);
-  leg.position.set(x+dx,0.4,z+dz);scene.add(leg)
- }
+// Furniture
+function table(x,z){
+ const tM=new THREE.MeshStandardMaterial({color:0x6a4a2a,roughness:0.8});
+ const top=new THREE.Mesh(new THREE.BoxGeometry(2,0.1,1.2),tM);top.position.set(x,0.8,z);top.castShadow=top.receiveShadow=true;scene.add(top);
+ for(let dx of[-0.8,0.8])for(let dz of[-0.4,0.4]){const l=new THREE.Mesh(new THREE.BoxGeometry(0.08,0.8,0.08),tM);l.position.set(x+dx,0.4,z+dz);scene.add(l)}
 }
-function addChair(x,z,rot=0){
- const cMat=new THREE.MeshStandardMaterial({color:0x5a3a2a,roughness:0.8});
- const seat=new THREE.Mesh(new THREE.BoxGeometry(0.6,0.1,0.6),cMat);
- seat.position.set(x,0.5,z);seat.castShadow=true;scene.add(seat);
- const back=new THREE.Mesh(new THREE.BoxGeometry(0.6,0.6,0.08),cMat);
- back.position.set(x+0.35,0.7,z);scene.add(back);
- for(let dx of[-0.2,0.2])for(let dz of[-0.2,0.2]){
-  const leg=new THREE.Mesh(new THREE.BoxGeometry(0.06,0.5,0.06),cMat);
-  leg.position.set(x+dx,0.25,z+dz);scene.add(leg)
- }
+function chair(x,z){
+ const cM=new THREE.MeshStandardMaterial({color:0x5a3a2a,roughness:0.8});
+ const s=new THREE.Mesh(new THREE.BoxGeometry(0.6,0.1,0.6),cM);s.position.set(x,0.5,z);s.castShadow=true;scene.add(s);
+ const b=new THREE.Mesh(new THREE.BoxGeometry(0.6,0.6,0.08),cM);b.position.set(x+0.35,0.7,z);scene.add(b);
+ for(let dx of[-0.2,0.2])for(let dz of[-0.2,0.2]){const l=new THREE.Mesh(new THREE.BoxGeometry(0.06,0.5,0.06),cM);l.position.set(x+dx,0.25,z+dz);scene.add(l)}
 }
-function addLamp(x,z){
- const lMat=new THREE.MeshStandardMaterial({color:0x8a7a5a,emissive:0xffaa44,emissiveIntensity:0.3});
- const base=new THREE.Mesh(new THREE.CylinderGeometry(0.3,0.4,0.1,8),lMat);
- base.position.set(x,0.05,z);scene.add(base);
- const pole=new THREE.Mesh(new THREE.CylinderGeometry(0.05,0.05,0.8,8),new THREE.MeshStandardMaterial({color:0x6a5a4a}));
- pole.position.set(x,0.45,z);scene.add(pole);
- const shade=new THREE.Mesh(new THREE.ConeGeometry(0.25,0.2,8),lMat);
- shade.position.set(x,0.9,z);scene.add(shade);
- const pl=new THREE.PointLight(0xffaa44,0.8,6);
- pl.position.set(x,0.9,z);scene.add(pl);
+function lamp(x,z){
+ const lM=new THREE.MeshStandardMaterial({color:0x8a7a5a,emissive:0xffaa44,emissiveIntensity:0.3});
+ const b=new THREE.Mesh(new THREE.CylinderGeometry(0.3,0.4,0.1,8),lM);b.position.set(x,0.05,z);scene.add(b);
+ const p=new THREE.Mesh(new THREE.CylinderGeometry(0.05,0.05,0.8,8),new THREE.MeshStandardMaterial({color:0x6a5a4a}));p.position.set(x,0.45,z);scene.add(p);
+ const sh=new THREE.Mesh(new THREE.ConeGeometry(0.25,0.2,8),lM);sh.position.set(x,0.9,z);scene.add(sh);
+ const pl=new THREE.PointLight(0xffaa44,0.8,6);pl.position.set(x,0.9,z);scene.add(pl);
 }
-
-addTable(-3,-2);
-addChair(-3+0.8,-2+0.6,0);
-addChair(-3-0.8,-2-0.6,Math.PI);
-addTable(4,3);
-addLamp(5,-4);
-addLamp(-5,-4);
-addLamp(0,4);
-
-// Rug in center
-const rugMat=new THREE.MeshStandardMaterial({color:0x8B2252,roughness:0.6});
-const rug=new THREE.Mesh(new THREE.PlaneGeometry(4,3),rugMat);
+table(-3,-2);chair(-3+0.8,-2+0.6);chair(-3-0.8,-2-0.6);
+table(4,3);lamp(5,-4);lamp(-5,-4);lamp(0,4);
+const rug=new THREE.Mesh(new THREE.PlaneGeometry(4,3),new THREE.MeshStandardMaterial({color:0x8B2252,roughness:0.6}));
 rug.rotation.x=-Math.PI/2;rug.position.set(0,0.05,0);scene.add(rug);
-
-// Torch sconces on walls
+// Torches
 for(let z of[-6,-3,0,3,6]){
- const tMat=new THREE.MeshStandardMaterial({color:0x6a4a2a});
- const b=new THREE.Mesh(new THREE.BoxGeometry(0.15,0.3,0.15),tMat);
- b.position.set(-ROOM_SIZE+0.15,WALL_HEIGHT-0.5,z);scene.add(b);
- const fire=new THREE.PointLight(0xff6600,0.5,5);
- fire.position.set(-ROOM_SIZE+0.15,WALL_HEIGHT-0.5,z);scene.add(fire);
- const b2=b.clone();b2.position.set(ROOM_SIZE-0.15,WALL_HEIGHT-0.5,z);scene.add(b2);
- const fire2=fire.clone();fire2.position.set(ROOM_SIZE-0.15,WALL_HEIGHT-0.5,z);scene.add(fire2);
+ const tL=new THREE.PointLight(0xff6600,0.5,5);
+ tL.position.set(-RS+0.15,WH-0.5,z);scene.add(tL);
+ const tL2=tL.clone();tL2.position.set(RS-0.15,WH-0.5,z);scene.add(tL2)
 }
 
-// --- Connection & Game State ---
+// --- Build player model (smooth, less blocky) ---
+function createPlayer(color){
+ const g=new THREE.Group();
+ const c=color||0xFF6B6B;
+ const bodyM=new THREE.MeshStandardMaterial({color:c,roughness:0.4,metalness:0.05});
+ const skinM=new THREE.MeshStandardMaterial({color:0xffccaa,roughness:0.3});
+ const hairM=new THREE.MeshStandardMaterial({color:0x3a2a1a,roughness:0.7});
+ const bootM=new THREE.MeshStandardMaterial({color:0x3a2a1a,roughness:0.9});
+ const beltM=new THREE.MeshStandardMaterial({color:0x5a3a1a,roughness:0.8});
+ const darkM=new THREE.MeshStandardMaterial({color:darken(c,30),roughness:0.5});
+
+ // Body (rounded torso)
+ const body=new THREE.Mesh(new THREE.CylinderGeometry(0.22,0.28,0.5,12),bodyM);
+ body.position.y=0.6;body.castShadow=true;g.add(body);
+ // Upper body (slightly wider at shoulders)
+ const chest=new THREE.Mesh(new THREE.CylinderGeometry(0.28,0.22,0.2,10),bodyM);
+ chest.position.y=0.8;chest.castShadow=true;g.add(chest);
+ // Belt
+ const belt=new THREE.Mesh(new THREE.TorusGeometry(0.22,0.04,6,12),beltM);
+ belt.position.y=0.42;belt.rotation.x=Math.PI/2;g.add(belt);
+ // Neck
+ const neck=new THREE.Mesh(new THREE.CylinderGeometry(0.06,0.08,0.06,8),skinM);
+ neck.position.y=0.95;g.add(neck);
+ // Head (smooth sphere)
+ const head=new THREE.Mesh(new THREE.SphereGeometry(0.16,14,14),skinM);
+ head.position.y=1.02;head.castShadow=true;g.add(head);
+ // Hair (dome)
+ const hair=new THREE.Mesh(new THREE.SphereGeometry(0.17,10,10,0,Math.PI*2,0,Math.PI*0.4),hairM);
+ hair.position.y=1.1;g.add(hair);
+ // Hair sides
+ for(let s of[-1,1]){
+  const side=new THREE.Mesh(new THREE.SphereGeometry(0.04,6,6),hairM);
+  side.position.set(s*0.14,1.0,0);g.add(side)
+ }
+ // Eyes
+ for(let s of[-1,1]){
+  const e=new THREE.Mesh(new THREE.SphereGeometry(0.035,8,8),new THREE.MeshStandardMaterial({color:0xffffff}));
+  e.position.set(s*0.07,1.04,0.14);g.add(e);
+  const p=new THREE.Mesh(new THREE.SphereGeometry(0.02,8,8),new THREE.MeshStandardMaterial({color:0x111111}));
+  p.position.set(s*0.07,1.04,0.17);g.add(p)
+ }
+ // Mouth
+ const mouth=new THREE.Mesh(new THREE.TorusGeometry(0.02,0.008,4,6),new THREE.MeshStandardMaterial({color:0xcc8866}));
+ mouth.position.set(0,0.98,0.16);mouth.rotation.x=Math.PI/2;g.add(mouth);
+ // Arms (smooth cylinders)
+ for(let s of[-1,1]){
+  const arm=new THREE.Mesh(new THREE.CylinderGeometry(0.05,0.06,0.35,8),darkM);
+  arm.position.set(s*0.3,0.6,0);arm.castShadow=true;g.add(arm);
+  // Shoulder
+  const sh=new THREE.Mesh(new THREE.SphereGeometry(0.07,6,6),bodyM);
+  sh.position.set(s*0.3,0.78,0);g.add(sh);
+  // Hand
+  const hand=new THREE.Mesh(new THREE.SphereGeometry(0.045,6,6),skinM);
+  hand.position.set(s*0.3,0.4,0);g.add(hand)
+ }
+ // Legs (smooth cylinders)
+ for(let s of[-1,1]){
+  const leg=new THREE.Mesh(new THREE.CylinderGeometry(0.06,0.07,0.35,8),darkM);
+  leg.position.set(s*0.1,0.22,0);leg.castShadow=true;g.add(leg);
+  // Boot
+  const boot=new THREE.Mesh(new THREE.CylinderGeometry(0.07,0.08,0.08,8),bootM);
+  boot.position.set(s*0.1,0.04,0.05);g.add(boot);
+  // Knee
+  const knee=new THREE.Mesh(new THREE.SphereGeometry(0.06,6,6),darkM);
+  knee.position.set(s*0.1,0.38,0);g.add(knee)
+ }
+ // Cape/cloak (simple plane with curve)
+ const capeM=new THREE.MeshStandardMaterial({color:darken(c,20),roughness:0.6,side:THREE.DoubleSide});
+ for(let s of[-1,1]){
+  const cape=new THREE.Mesh(new THREE.PlaneGeometry(0.2,0.35),capeM);
+  cape.position.set(s*0.12,0.5,-0.15);cape.rotation.x=0.2;cape.rotation.z=s*0.1;g.add(cape)
+ }
+ // Hat (pointed wizard-ish hat)
+ const hatM=new THREE.MeshStandardMaterial({color:0x2a6a3a,roughness:0.6});
+ const hatC=new THREE.Mesh(new THREE.ConeGeometry(0.14,0.18,8),hatM);
+ hatC.position.y=1.15;g.add(hatC);
+ const hatB=new THREE.Mesh(new THREE.TorusGeometry(0.14,0.025,6,10),new THREE.MeshStandardMaterial({color:0x1a4a2a,roughness:0.7}));
+ hatB.position.y=1.07;hatB.rotation.x=Math.PI/2;g.add(hatB);
+ return g
+}
+function darken(c,a){
+ let r=parseInt(c.slice(1,3),16),g=parseInt(c.slice(3,5),16),b=parseInt(c.slice(5,7),16);
+ return"#"+[Math.max(0,r-a),Math.max(0,g-a),Math.max(0,b-a)].map(x=>x.toString(16).padStart(2,"0")).join("")
+}
+
+// --- Game State ---
 let ws,myId=null,players={};
 let inventory=[];
 let keys={},chatting=false,moveTimer=0;
-let px=0,py=0,dir=0;
+let px=0,py=0,velX=0,velY=0;
 const playerMeshes={};
-const playerNameTags={};
-const SPEED=3.5;
-const ROOM_WALL=ROOM_SIZE-0.5;
+const SPEED=4.5;
+const ACCEL=8;
+const FRICTION=5;
+const WALL_LIMIT=RS-0.5;
+const SCALE=0.3;
 
 function connect(name){
  ws=new WebSocket("ws://localhost:3001");
@@ -253,88 +316,45 @@ function connect(name){
    case"player_join":{
     players[m.player.id]=m.player;
     if(m.player.id===myId){px=m.player.x||0;py=m.player.y||0}
-    createPlayerMesh(m.player);
-    updHUD();
+    createMesh(m.player);updHUD();
     break;
    }
    case"player_leave":{
     delete players[m.id];
     if(playerMeshes[m.id]){scene.remove(playerMeshes[m.id]);delete playerMeshes[m.id]}
-    if(playerNameTags[m.id]){document.body.removeChild(playerNameTags[m.id]);delete playerNameTags[m.id]}
-    updHUD();
-    break;
+    updHUD();break;
    }
    case"player_move":{
     if(players[m.id]){
      players[m.id].x=m.x;players[m.id].y=m.y;
      const mesh=playerMeshes[m.id];
-     if(mesh){
-      const target=new THREE.Vector3((m.x||0)/3,(m.y||0)/3);
-      // We're using positions from 2D server, scale down
-      mesh.position.x=m.x*0.3-5;
-      mesh.position.z=m.y*0.3-5;
-     }
+     if(mesh){mesh.position.x=m.x*SCALE-RS+1;mesh.position.z=m.y*SCALE-RS+1}
     }
     break;
    }
-   case"player_update":{
-    if(players[m.id]){
-     Object.assign(players[m.id],m);
-     if(m.id===myId)updHUD();
-    }
-    break;
-   }
+   case"player_update":{if(players[m.id]){Object.assign(players[m.id],m);if(m.id===myId)updHUD()}break}
    case"chat":addChat(m.name,m.text);break;
    case"inventory_update":{if(m.id===myId){inventory=m.inventory;renderInv()}}break;
-   case"player_heal":break;
    case"level_up":if(m.id===myId)addChat("System","🎉 Leveled up to "+m.level+"!");break;
-   case"monster_hit":break;
-   case"monster_die":break;
-   case"monster_spawn":break;
+   default:break;
   }
  };
  ws.onclose=()=>{addChat("System","⚠️ Disconnected");setTimeout(()=>connect(name),2000)};
 }
 
-function createPlayerMesh(p){
- const group=new THREE.Group();
- // Body
- const bodyMat=new THREE.MeshStandardMaterial({color:p.color||0xFF6B6B,roughness:0.5});
- const body=new THREE.Mesh(new THREE.CapsuleGeometry(0.25,0.4,8,12),bodyMat);
- body.position.y=0.6;body.castShadow=true;group.add(body);
- // Head
- const headMat=new THREE.MeshStandardMaterial({color:p.color||0xFF6B6B,roughness:0.4});
- const head=new THREE.Mesh(new THREE.SphereGeometry(0.2,12,12),headMat);
- head.position.y=1.1;head.castShadow=true;group.add(head);
- // Eyes
- const eyeMat=new THREE.MeshStandardMaterial({color:0xffffff});
- const lEye=new THREE.Mesh(new THREE.SphereGeometry(0.04,8,8),eyeMat);
- lEye.position.set(-0.08,1.12,0.15);group.add(lEye);
- const rEye=new THREE.Mesh(new THREE.SphereGeometry(0.04,8,8),eyeMat);
- rEye.position.set(0.08,1.12,0.15);group.add(rEye);
- const pupilMat=new THREE.MeshStandardMaterial({color:0x111111});
- const lPupil=new THREE.Mesh(new THREE.SphereGeometry(0.025,8,8),pupilMat);
- lPupil.position.set(-0.08,1.12,0.18);group.add(lPupil);
- const rPupil=new THREE.Mesh(new THREE.SphereGeometry(0.025,8,8),pupilMat);
- rPupil.position.set(0.08,1.12,0.18);group.add(rPupil);
- // Position from player data
- const scale=0.3;
- group.position.x=(p.x||0)*scale-5;
- group.position.z=(p.y||0)*scale-5;
- group.position.y=0;
- scene.add(group);
- playerMeshes[p.id]=group;
+function createMesh(p){
+ const g=createPlayer(p.color||0xFF6B6B);
+ g.position.set((p.x||0)*SCALE-RS+1,0,(p.y||0)*SCALE-RS+1);
+ scene.add(g);playerMeshes[p.id]=g
 }
 
 function send(type,data){if(ws&&ws.readyState===1)ws.send(JSON.stringify(Object.assign({type},data)))}
-
 function addChat(name,text){
  const d=document.createElement("div");const s=document.createElement("span");
  s.style.color="#FFD700";s.textContent=name+": ";d.appendChild(s);d.append(text);
  chatMsgs.appendChild(d);chatMsgs.scrollTop=chatMsgs.scrollHeight;
  if(chatMsgs.children.length>60)chatMsgs.removeChild(chatMsgs.firstChild)
 }
-
 function updHUD(){
  const me=players[myId];if(!me)return;
  hudLvl.textContent=me.level||1;hudPlayers.textContent=Object.keys(players).length;
@@ -344,7 +364,6 @@ function updHUD(){
  const xpPct=((me.xp||0)/(me.nextLevelXp||30))*100;xpBar.style.width=Math.min(xpPct,100)+"%";
  xpText.textContent=(me.xp||0)+"/"+(me.nextLevelXp||30)
 }
-
 function renderInv(){
  invGrid.innerHTML="";if(inventory.length===0){invGrid.innerHTML='<div style="color:#666;font-size:12px;padding:10px">Empty</div>';return}
  const counts={};inventory.forEach(i=>{counts[i]=(counts[i]||0)+1});
@@ -378,7 +397,6 @@ document.onkeydown=e=>{
 };
 document.onkeyup=e=>{keys[e.key.toLowerCase()]=false};
 
-// --- Resize ---
 window.onresize=()=>{camera.aspect=window.innerWidth/window.innerHeight;camera.updateProjectionMatrix();renderer.setSize(window.innerWidth,window.innerHeight)};
 
 // --- Game Loop ---
@@ -387,41 +405,56 @@ function loop(time){
  const dt=Math.min((time-last)/1000,0.1);last=time;
  const me=players[myId];
  if(me&&ws&&ws.readyState===1){
-  let dx=0,dy=0;
-  if(keys["w"]||keys["arrowup"])dy=-1;
-  if(keys["s"]||keys["arrowdown"])dy=1;
-  if(keys["a"]||keys["arrowleft"])dx=-1;
-  if(keys["d"]||keys["arrowright"])dx=1;
-  if(dx!==0||dy!==0){
-   if(dx!==0&&dy!==0){dx*=0.707;dy*=0.707}
-   const nx=px+dx*SPEED*dt,ny=py+dy*SPEED*dt;
-   // Room collision
-   const limit=ROOM_WALL/0.3;
-   if(Math.abs(nx*0.3-5)<ROOM_WALL&&Math.abs(ny*0.3-5)<ROOM_WALL){px=nx;py=ny}
-   else{
-    if(Math.abs((px*0.3-5)+dx*SPEED*dt*0.3)<ROOM_WALL)px+=dx*SPEED*dt;
-    if(Math.abs((py*0.3-5)+dy*SPEED*dt*0.3)<ROOM_WALL)py+=dy*SPEED*dt
+  let mx=0,mz=0;
+  const cd=getCameraDir();
+  if(keys["w"]||keys["arrowup"]){mx+=cd.forward.x;mz+=cd.forward.z}
+  if(keys["s"]||keys["arrowdown"]){mx-=cd.forward.x;mz-=cd.forward.z}
+  if(keys["a"]||keys["arrowleft"]){mx-=cd.right.x;mz-=cd.right.z}
+  if(keys["d"]||keys["arrowright"]){mx+=cd.right.x;mz+=cd.right.z}
+  // Normalize diagonal
+  const len=Math.sqrt(mx*mx+mz*mz);
+  if(len>1){mx/=len;mz/=len}
+  // Acceleration + friction
+  if(mx!==0||mz!==0){
+   velX+=mx*ACCEL*dt;velY+=mz*ACCEL*dt;
+   const sp=Math.sqrt(velX*velX+velY*velY);
+   if(sp>SPEED){velX=velX/sp*SPEED;velY=velY/sp*SPEED}
+  }else{
+   // Friction
+   const sp=Math.sqrt(velX*velX+velY*velY);
+   if(sp>0){
+    const friction=Math.min(sp,FRICTION*dt)/sp;
+    velX-=velX*friction;velY-=velY*friction
    }
-   moveTimer+=dt;
-   if(moveTimer>0.05){send("move",{x:Math.round(px),y:Math.round(py)});moveTimer=0}
   }
+  // Apply velocity
+  const nx=px+velX*dt,ny=py+velY*dt;
+  // Room collision with wall sliding
+  const LIMIT=WALL_LIMIT/SCALE;
+  if(Math.abs(nx*SCALE-RS+1)<WALL_LIMIT)px=nx;else velX=0;
+  if(Math.abs(ny*SCALE-RS+1)<WALL_LIMIT)py=ny;else velY=0;
+
+  moveTimer+=dt;
+  if(moveTimer>0.05){send("move",{x:Math.round(px),y:Math.round(py)});moveTimer=0}
   // Update own mesh
   const mesh=playerMeshes[myId];
-  if(mesh){
-   mesh.position.x=px*0.3-5;
-   mesh.position.z=py*0.3-5;
-   if(dx!==0||dy!==0)mesh.rotation.y=Math.atan2(-dx,dy);
+  const worldX=px*SCALE-RS+1,worldZ=py*SCALE-RS+1;
+  if(mesh){mesh.position.x=worldX;mesh.position.z=worldZ;mesh.position.y=0;
+   // Face movement direction
+   const targetAngle= mx!==0||mz!==0 ? Math.atan2(-mx,mz) : cameraYaw + Math.PI;
+   // Smooth rotation
+   let current = mesh.rotation.y;
+   let diff = targetAngle - current;
+   while (diff > Math.PI) diff -= Math.PI * 2;
+   while (diff < -Math.PI) diff += Math.PI * 2;
+   mesh.rotation.y += diff * Math.min(1, dt * 8);
   }
-  // Camera follows player
-  if(mesh){
-   camera.position.set(mesh.position.x+4,3.5,mesh.position.z+4);
-   camera.lookAt(mesh.position.x,0.5,mesh.position.z);
-  }
+  // Camera follows player with orbit
+  updateCamera(worldX,0,worldZ);
  }
  renderer.render(scene,camera);
  requestAnimationFrame(loop);
 }
-
 requestAnimationFrame(loop);
 </script>
 </body>
