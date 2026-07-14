@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pixel Realm</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#0d0d1a;display:flex;justify-content:center;align-items:center;min-height:100vh;font-family:'Courier New',monospace;overflow:hidden}
+#wrapper{position:relative;border:2px solid #333;border-radius:10px;overflow:hidden;box-shadow:0 0 60px rgba(0,0,0,0.7)}
+canvas{display:block;background:#2d5a27}
+#overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(0,0,0,0.88);z-index:20;transition:opacity 0.3s}
+#overlay.hidden{opacity:0;pointer-events:none}
+#overlay h1{color:#FFD700;font-size:52px;margin-bottom:6px;text-shadow:0 0 30px rgba(255,215,0,0.3)}
+#overlay p{color:#888;margin-bottom:20px;font-size:13px}
+#overlay input{padding:12px 20px;font-size:15px;border:2px solid #555;border-radius:8px;background:#222;color:#fff;outline:none;text-align:center;width:250px;font-family:inherit}
+#overlay input:focus{border-color:#FFD700}
+#overlay button{margin-top:10px;padding:12px 40px;font-size:15px;border:none;border-radius:8px;background:#FFD700;color:#1a1a2e;font-weight:bold;cursor:pointer;font-family:inherit}
+#overlay button:hover{background:#FFC000}
+#chat{position:absolute;bottom:0;left:0;right:0;z-index:5}
+#chat-msgs{height:80px;overflow-y:auto;padding:6px 10px;background:rgba(0,0,0,0.55);font-size:11px;color:#ccc}
+#chat-msgs div{margin:1px 0}
+#chat-input{width:100%;padding:6px 10px;border:none;border-top:1px solid #333;background:rgba(0,0,0,0.8);color:#fff;font-size:12px;outline:none;font-family:inherit}
+#hud-top{position:absolute;top:8px;left:8px;right:8px;z-index:5;pointer-events:none}
+#hud-left{color:#fff;font-size:11px;text-shadow:1px 1px 3px rgba(0,0,0,0.9);float:left}
+#hud-right{float:right;width:160px}
+#hp-bg{height:10px;background:rgba(0,0,0,0.6);border-radius:5px;overflow:hidden;border:1px solid #555}
+#hp-fill{height:100%;background:linear-gradient(90deg,#e74c3c,#2ecc71);border-radius:5px;transition:width 0.3s}
+#xp-bg{height:6px;background:rgba(0,0,0,0.5);border-radius:3px;overflow:hidden;margin-top:3px}
+#xp-fill{height:100%;background:linear-gradient(90deg,#3498db,#9b59b6);border-radius:3px;transition:width 0.3s}
+#hud-labels{color:#fff;font-size:9px;text-shadow:1px 1px 2px rgba(0,0,0,0.8);margin-top:2px;text-align:right}
+#inv-panel{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);z-index:10;background:rgba(10,10,30,0.95);border:2px solid #555;border-radius:12px;padding:20px;min-width:280px;display:none;backdrop-filter:blur(4px)}
+#inv-panel.open{display:block}
+#inv-panel h3{color:#FFD700;margin-bottom:12px;text-align:center;font-size:16px}
+#inv-grid{display:flex;flex-wrap:wrap;gap:6px}
+.inv-slot{width:50px;height:50px;background:rgba(255,255,255,0.05);border:1px solid #444;border-radius:8px;display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:20px;transition:all 0.15s}
+.inv-slot:hover{background:rgba(255,255,255,0.12);border-color:#888}
+.inv-slot.empty{opacity:0.3;cursor:default}
+#controls-info{position:absolute;bottom:110px;right:8px;z-index:5;color:rgba(255,255,255,0.25);font-size:9px;text-align:right;pointer-events:none;line-height:1.4}
+</style>
+</head>
+<body>
+<div id="wrapper">
+<canvas id="game"></canvas>
+<div id="hud-top">
+ <div id="hud-left"><span id="hud-lvl">⚔️ Lv.1</span> · 👥 <span id="hud-players">0</span> · 🪙 <span id="hud-gold">0</span></div>
+ <div id="hud-right">
+  <div id="hp-bg"><div id="hp-fill" style="width:100%"></div></div>
+  <div id="xp-bg"><div id="xp-fill" style="width:0%"></div></div>
+  <div id="hud-labels">HP <span id="hp-text">100/100</span> · <span id="xp-text">0</span> XP</div>
+ </div>
+</div>
+<div id="chat">
+ <div id="chat-msgs"></div>
+ <input id="chat-input" type="text" placeholder="Chat..." maxlength="60">
+</div>
+<div id="inv-panel">
+ <h3>🎒 Inventory</h3>
+ <div id="inv-grid"></div>
+ <p style="color:#666;font-size:10px;text-align:center;margin-top:8px">Click item to use · I to close</p>
+</div>
+<div id="controls-info">WASD move · SPACE attack · E pickup<br>I inventory · ENTER chat</div>
+<div id="overlay">
+ <h1>🌍 Pixel Realm</h1>
+ <p>v2 — A tiny multiplayer RPG</p>
+ <input id="name-input" type="text" placeholder="Enter your name..." maxlength="16" autofocus>
+ <button id="join-btn">⚔️ Enter the Realm</button>
+</div>
+</div>
+
+<script>
+const T=32,canvas=document.getElementById("game"),ctx=canvas.getContext("2d");
+const overlay=document.getElementById("overlay"),nameInput=document.getElementById("name-input"),joinBtn=document.getElementById("join-btn");
+const chatInput=document.getElementById("chat-input"),chatMsgs=document.getElementById("chat-msgs");
+const hpFill=document.getElementById("hp-fill"),hpText=document.getElementById("hp-text");
+const xpFill=document.getElementById("xp-fill"),xpText=document.getElementById("xp-text");
+const hudLvl=document.getElementById("hud-lvl"),hudPlayers=document.getElementById("hud-players"),hudGold=document.getElementById("hud-gold");
+const invPanel=document.getElementById("inv-panel"),invGrid=document.getElementById("inv-grid");
+
+const TILE_COLORS={0:"#3a7d32",1:"#4a4a5a",2:"#8B7355",3:"#2980b9",4:"#2d5a27",5:"#5a4a3a"};
+
+let ws,myId=null,players={},monsters=[],drops=[],mapData=[],mapW=50,mapH=40,cam={x:0,y:0};
+let keys={},attackCD=0,chatting=false,inventory=[],floatingTexts=[];
+let px=25,py=20,dir="down",moveTimer=0;
+
+function connect(name){
+ ws=new WebSocket("ws://localhost:3001");
+ ws.onopen=()=>{ws.send(JSON.stringify({type:"name",name}));overlay.classList.add("hidden");};
+ ws.onmessage=e=>{
+  const m=JSON.parse(e.data);
+  switch(m.type){
+   case"init":myId=m.id;mapData=m.map;mapW=m.mapWidth;mapH=m.mapHeight;canvas.width=Math.min(mapW*T,window.innerWidth-20);canvas.height=Math.min(mapH*T,window.innerHeight-20);(m.monsters||[]).forEach(x=>monsters.push(x));(m.drops||[]).forEach(x=>drops.push(x));break;
+   case"player_join":players[m.player.id]=m.player;if(m.player.id===myId){px=m.player.x;py=m.player.y}updHUD();break;
+   case"player_leave":delete players[m.id];updHUD();break;
+   case"player_move":if(players[m.id]){players[m.id].x=m.x;players[m.id].y=m.y;players[m.id].direction=m.direction}break;
+   case"player_update":if(players[m.id]){Object.assign(players[m.id],m);if(m.id===myId)updHUD()}break;
+   case"player_hit":if(m.id===myId){addFloat(m.x||px,m.y||py,"-"+3,"#e74c3c")}if(players[m.id]){players[m.id].hp=m.hp;if(m.id===myId)updHUD()}break;
+   case"player_respawn":if(players[m.id]){players[m.id].x=m.x;players[m.id].y=m.y;players[m.id].hp=players[m.id].maxHp;if(m.id===myId){px=m.x;py=m.y}updHUD()}break;
+   case"player_heal":if(m.id===myId){addFloat(px,py-1,"+"+m.amount+" ❤️","#2ecc71")}break;
+   case"player_attack":break;
+   case"chat":addChat(m.name,m.text);break;
+   case"inventory_update":if(m.id===myId){inventory=m.inventory;renderInv()}break;
+   case"monster_list":monsters=m.monsters||[];break;
+   case"monster_move":{const o=monsters.find(x=>x.id===m.id);if(o){o.x=m.x;o.y=m.y}}break;
+   case"monster_hit":{const o=monsters.find(x=>x.id===m.id);if(o){o.hp=m.hp;addFloat(m.x,m.y,"-"+Math.round((o.maxHp||20)-m.hp||5),"#fff")}}break;
+   case"monster_die":{const i=monsters.findIndex(x=>x.id===m.id);if(i>=0)monsters.splice(i,1);addFloat(m.x,m.y,"+"+m.xp+" XP","#FFD700");if(m.drops)m.drops.forEach(d=>{if(!drops.find(x=>x.id===d.id))drops.push(d)});}break;
+   case"monster_spawn":{const o=monsters.find(x=>x.id===m.id);if(o){o.hp=m.hp;o.maxHp=m.maxHp}else monsters.push({id:m.id,x:m.x,y:m.y,hp:m.hp,maxHp:m.maxHp,type:m.type})}break;
+   case"item_picked":{const i=drops.findIndex(x=>x.id===m.dropId);if(i>=0)drops.splice(i,1);}break;
+   case"item_spawn":{if(!drops.find(x=>x.id===m.id))drops.push({id:m.id,x:m.x,y:m.y,item:m.item})}break;
+   case"item_expire":{const i=drops.findIndex(x=>x.id===m.dropId);if(i>=0)drops.splice(i,1)}break;
+   case"level_up":if(m.id===myId)addChat("System","🎉 Leveled up to "+m.level+"!");updHUD();break;
+   case"drop_item":break;
+  }
+ };
+ ws.onclose=()=>{addChat("System","⚠️ Disconnected");setTimeout(()=>connect(name),2000)};
+}
+
+function send(type,data){if(ws&&ws.readyState===1)ws.send(JSON.stringify(Object.assign({type},data)))}
+
+function addChat(name,text){const d=document.createElement("div");const s=document.createElement("span");s.style.color="#FFD700";s.textContent=name+": ";d.appendChild(s);d.append(text);chatMsgs.appendChild(d);chatMsgs.scrollTop=chatMsgs.scrollHeight;if(chatMsgs.children.length>60)chatMsgs.removeChild(chatMsgs.firstChild)}
+
+function addFloat(x,y,text,color){floatingTexts.push({x,y,text,color,l:1});setTimeout(()=>{const i=floatingTexts.indexOf(floatingTexts.find(f=>f.text===text));if(i>=0)floatingTexts.splice(i,1)},1000)}
+
+function updHUD(){const me=players[myId];if(!me)return;hudLvl.textContent="⚔️ Lv."+(me.level||1);hudPlayers.textContent=Object.keys(players).length;hudGold.textContent=me.gold||0;const hpPct=((me.hp||100)/(me.maxHp||100))*100;hpFill.style.width=hpPct+"%";hpText.textContent=(me.hp||100)+"/"+(me.maxHp||100);const xpPct=((me.xp||0)/(me.nextLevelXp||30))*100;xpFill.style.width=Math.min(xpPct,100)+"%";xpText.textContent=(me.xp||0)+"/"+(me.nextLevelXp||30)}
+
+function renderInv(){invGrid.innerHTML="";if(inventory.length===0){invGrid.innerHTML='<div style="color:#666;font-size:12px;padding:10px;text-align:center">Empty</div>';return}const counts={};inventory.forEach(i=>{counts[i]=(counts[i]||0)+1});Object.entries(counts).forEach(([item,cnt])=>{const div=document.createElement("div");div.className="inv-slot";div.title=item+" x"+cnt;div.textContent=item==="potion"?"🧪":"📦";div.onclick=()=>{send("use_item",{item})};invGrid.appendChild(div);if(cnt>1){const l=document.createElement("span");l.style.cssText="position:absolute;bottom:2px;right:4px;font-size:9px;color:#aaa;pointer-events:none";l.textContent=cnt;div.style.position="relative";div.appendChild(l)}})} 
+
+// Join
+joinBtn.onclick=()=>{const n=nameInput.value.trim()||"Adventurer";connect(n)};
+nameInput.onkeydown=e=>{if(e.key==="Enter")joinBtn.click()};
+
+// Chat
+chatInput.onfocus=()=>chatting=true;
+chatInput.onblur=()=>chatting=false;
+chatInput.onkeydown=e=>{if(e.key==="Enter"&&chatInput.value.trim()){send("chat",{text:chatInput.value.trim()});chatInput.value=""}if(e.key==="Escape")chatInput.blur()};
+
+// Keyboard
+document.onkeydown=e=>{const k=e.key.toLowerCase();keys[k]=true;if(k===" "&&!chatting){e.preventDefault();send("attack")}if(k==="e"&&!chatting){const me=players[myId];if(me){const drop=nearbyDrop(me.x,me.y);if(drop)send("pickup",{dropId:drop.id})}}if(k==="i"&&!chatting){invPanel.classList.toggle("open");renderInv()}if(k==="enter"&&!chatting)chatInput.focus();if(k==="escape"){chatInput.blur();invPanel.classList.remove("open")}};
+document.onkeyup=e=>{keys[e.key.toLowerCase()]=false};
+
+function nearbyDrop(x,y){let nearest=null,nd=2;drops.forEach(d=>{const dist=Math.sqrt((d.x-x)**2+(d.y-y)**2);if(dist<nd){nd=dist;nearest=d}});return nearest}
+
+// Game loop
+let last=0;
+function loop(time){
+const dt=Math.min((time-last)/1000,0.1);last=time;
+const me=players[myId];
+if(me&&ws&&ws.readyState===1){
+ let dx=0,dy=0;
+ if(keys["w"]||keys["arrowup"]){dy=-1;dir="up"}if(keys["s"]||keys["arrowdown"]){dy=1;dir="down"}
+ if(keys["a"]||keys["arrowleft"]){dx=-1;dir="left"}if(keys["d"]||keys["arrowright"]){dx=1;dir="right"}
+ if(dx!==0||dy!==0){
+  if(dx!==0&&dy!==0){dx*=0.707;dy*=0.707}
+  const sp=4.5,nx=px+dx*sp*dt,ny=py+dy*sp*dt;
+  const wx=isWalk(Math.round(nx),Math.round(py)),wy=isWalk(Math.round(px),Math.round(ny)),wb=isWalk(Math.round(nx),Math.round(ny));
+  if(wb){px=nx;py=ny}else if(wx){px=nx}else if(wy){py=ny}
+  moveTimer+=dt;
+  if(moveTimer>0.04){send("move",{x:Math.round(px),y:Math.round(py),direction:dir});moveTimer=0}
+ }
+ if(me){me.x=px;me.y=py;me.direction=dir}
+ attackCD=Math.max(0,attackCD-dt);
+}
+render();
+requestAnimationFrame(loop);
+}
+
+function isWalk(x,y){if(x<0||x>=mapW||y<0||y>=mapH)return false;const t=mapData[y*mapW+x];return t===0||t===2||t===5}
+
+function drawPlayer(p,highlight){
+ const x=p.x*T,y=p.y*T;
+ // Shadow
+ ctx.fillStyle="rgba(0,0,0,0.2)";ctx.beginPath();ctx.ellipse(x+16,y+30,14,5,0,0,Math.PI*2);ctx.fill();
+ // Body
+ ctx.fillStyle=p.color||"#FF6B6B";ctx.fillRect(x+6,y+12,20,18);
+ // Head
+ ctx.fillStyle=p.color||"#FF6B6B";ctx.beginPath();ctx.arc(x+16,y+10,10,0,Math.PI*2);ctx.fill();
+ // Hair
+ ctx.fillStyle=darken(p.color||"#FF6B6B",30);ctx.fillRect(x+8,y+2,16,8);
+ // Eyes
+ ctx.fillStyle="#fff";
+ if(p.direction==="up"){ctx.fillRect(x+10,y+5,4,4);ctx.fillRect(x+18,y+5,4,4)}
+ else if(p.direction==="left"){ctx.fillRect(x+8,y+6,4,4);ctx.fillRect(x+16,y+6,4,4)}
+ else if(p.direction==="right"){ctx.fillRect(x+12,y+6,4,4);ctx.fillRect(x+20,y+6,4,4)}
+ else{ctx.fillRect(x+10,y+6,4,4);ctx.fillRect(x+18,y+6,4,4)}
+ // Pupils
+ ctx.fillStyle="#111";["up","down"].includes(p.direction)||!["left","right","up","down"].includes(p.direction)?(ctx.fillRect(x+12,y+6,2,2),ctx.fillRect(x+20,y+6,2,2)):p.direction==="left"?(ctx.fillRect(x+9,y+7,2,2),ctx.fillRect(x+17,y+7,2,2)):(ctx.fillRect(x+13,y+7,2,2),ctx.fillRect(x+21,y+7,2,2));
+ // Legs
+ ctx.fillStyle=p.color||"#FF6B6B";const legOff=Date.now()/200%2<1?2:-2;ctx.fillRect(x+8+legOff,y+30,6,6);ctx.fillRect(x+18-legOff,y+30,6,6);
+ // Name
+ ctx.fillStyle="#fff";ctx.font="bold 11px 'Courier New',monospace";ctx.textAlign="center";ctx.fillText(p.name||`P${p.id}`,x+16,y-6);
+ // Highlight self
+ if(highlight){ctx.strokeStyle="#FFD700";ctx.lineWidth=2;ctx.strokeRect(x+4,y+10,24,26)}
+}
+
+function darken(c,a){let r=parseInt(c.slice(1,3),16),g=parseInt(c.slice(3,5),16),b=parseInt(c.slice(5,7),16);r=Math.max(0,r-a);g=Math.max(0,g-a);b=Math.max(0,b-a);return "#"+[r,g,b].map(x=>x.toString(16).padStart(2,"0")).join("")}
+
+function render(){
+ctx.clearRect(0,0,canvas.width,canvas.height);
+const me=players[myId];
+if(me){cam.x=me.x*T-canvas.width/2;cam.y=me.y*T-canvas.height/2}
+cam.x=Math.max(0,Math.min(cam.x,mapW*T-canvas.width));
+cam.y=Math.max(0,Math.min(cam.y,mapH*T-canvas.height));
+ctx.save();ctx.translate(-cam.x,-cam.y);
+const sc=Math.floor(cam.x/T),sr=Math.floor(cam.y/T),ec=Math.ceil((cam.x+canvas.width)/T),er=Math.ceil((cam.y+canvas.height)/T);
+for(let y=sr;y<=er&&y<mapH;y++)for(let x=sc;x<=ec&&x<mapW;x++){
+ const t=mapData[y*mapW+x];ctx.fillStyle=TILE_COLORS[t]||"#333";ctx.fillRect(x*T,y*T,T,T);
+ if(t===4){
+  ctx.fillStyle="#1a4a1a";ctx.beginPath();ctx.arc(x*T+16,y*T+20,10,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle="#0a3a0a";ctx.fillRect(x*T+10,y*T+8,12,12);
+  ctx.fillStyle="#2d6b2d";ctx.beginPath();ctx.arc(x*T+12,y*T+22,4,0,Math.PI*2);ctx.fill();ctx.beginPath();ctx.arc(x*T+20,y*T+18,3,0,Math.PI*2);ctx.fill()
+ }
+}
+// Draw drops
+drops.forEach(d=>{
+ const dx=d.x*T,dy=d.y*T;const bob=Math.sin(Date.now()/300+d.id)*2;
+ ctx.globalAlpha=0.85;ctx.font="18px sans-serif";ctx.textAlign="center";ctx.fillText(d.item==="potion"?"🧪":"🪙",dx+16,dy+20+bob);ctx.globalAlpha=1;
+ const dist=me?Math.sqrt((me.x-d.x)**2+(me.y-d.y)**2):99;
+ if(dist<2){ctx.strokeStyle="rgba(255,215,0,0.5)";ctx.lineWidth=2;ctx.setLineDash([4,4]);ctx.strokeRect(dx+2,dy+2,28,28);ctx.setLineDash([])}
+});
+// Draw monsters
+monsters.forEach(m=>{
+ const mx=m.x*T,my=m.y*T;const colors={"slime":"#2ecc71","red_slime":"#e74c3c","big_slime":"#8e44ad"};const c=colors[m.type]||"#2ecc71";const sz=m.type==="big_slime"?18:12;
+ ctx.fillStyle=c;ctx.beginPath();ctx.arc(mx+16,my+16,sz,0,Math.PI*2);ctx.fill();
+ ctx.fillStyle=darken(c,20);ctx.beginPath();ctx.arc(mx+14,my+20,sz*0.6,0,Math.PI);ctx.fill();
+ ctx.fillStyle="#fff";ctx.beginPath();ctx.arc(mx+12,my+14,3,0,Math.PI*2);ctx.arc(mx+20,my+14,3,0,Math.PI*2);ctx.fill();
+ ctx.fillStyle="#111";ctx.beginPath();ctx.arc(mx+12,my+14,1.5,0,Math.PI*2);ctx.arc(mx+20,my+14,1.5,0,Math.PI*2);ctx.fill();
+ // HP bar
+ const hpPct=m.hp/m.maxHp;ctx.fillStyle="rgba(0,0,0,0.5)";ctx.fillRect(mx+4,my-4,24,3);ctx.fillStyle=hpPct>0.5?"#2ecc71":hpPct>0.25?"#f1c40f":"#e74c3c";ctx.fillRect(mx+4,my-4,24*hpPct,3)
+});
+// Draw players
+Object.values(players).forEach(p=>drawPlayer(p,p.id===myId));
+// Floating text
+floatingTexts.forEach(f=>{
+ const fx=f.x*T+16,fy=f.y*T-16-(1-f.l)*20;
+ ctx.globalAlpha=f.l;ctx.fillStyle=f.color;ctx.font="bold 14px sans-serif";ctx.textAlign="center";ctx.fillText(f.text,fx,fy);ctx.globalAlpha=1;
+ f.l-=0.02
+});
+ctx.restore();
+}
+
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

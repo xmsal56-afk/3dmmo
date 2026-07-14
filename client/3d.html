@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pixel Realm 3D</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#000;overflow:hidden;font-family:'Courier New',monospace}
+canvas{display:block}
+#ui{position:fixed;inset:0;pointer-events:none;z-index:10}
+#chat{position:absolute;bottom:50px;left:10px;right:10px}
+#chat-msgs{background:rgba(0,0,0,0.5);border-radius:8px;padding:8px;max-height:100px;overflow-y:auto;color:#ccc;font-size:12px;margin-bottom:4px}
+#chat-input{width:100%;padding:8px 12px;border:none;border-radius:8px;background:rgba(0,0,0,0.7);color:#fff;font-size:13px;outline:none;pointer-events:all;font-family:inherit}
+#hud{position:absolute;top:10px;left:10px;color:#fff;font-size:13px;text-shadow:0 0 10px rgba(0,0,0,0.9)}
+#hud div{margin:2px 0}
+#hp-bar{position:absolute;top:10px;right:10px;width:180px;pointer-events:all}
+#hp-fill{height:12px;background:linear-gradient(90deg,#e74c3c,#2ecc71);border-radius:6px;transition:width 0.3s}
+#hp-bg{background:rgba(0,0,0,0.5);border-radius:6px;overflow:hidden;border:1px solid #555}
+#xp-bar{height:6px;background:linear-gradient(90deg,#3498db,#9b59b6);border-radius:3px;transition:width 0.3s;margin-top:3px}
+#xp-bg{background:rgba(0,0,0,0.4);border-radius:3px;overflow:hidden}
+#hud-labels{color:#fff;font-size:10px;text-align:right;margin-top:3px;text-shadow:0 0 5px rgba(0,0,0,0.9)}
+#overlay{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(0,0,0,0.9);z-index:100;transition:opacity 0.6s}
+#overlay.hidden{opacity:0;pointer-events:none}
+#overlay h1{color:#FFD700;font-size:48px;margin-bottom:6px;text-shadow:0 0 30px rgba(255,215,0,0.3)}
+#overlay p{color:#888;margin-bottom:20px;font-size:14px}
+#overlay input{padding:12px 20px;font-size:16px;border:2px solid #555;border-radius:8px;background:#222;color:#fff;outline:none;text-align:center;width:260px;font-family:inherit}
+#overlay input:focus{border-color:#FFD700}
+#overlay button{margin-top:10px;padding:12px 40px;font-size:16px;border:none;border-radius:8px;background:#FFD700;color:#111;font-weight:bold;cursor:pointer;font-family:inherit;pointer-events:all}
+#overlay button:hover{background:#FFC000}
+#controls{position:absolute;bottom:120px;right:10px;color:rgba(255,255,255,0.25);font-size:10px;text-align:right;line-height:1.5}
+#inv-panel{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:50;background:rgba(10,10,30,0.95);border:2px solid #555;border-radius:12px;padding:20px;min-width:260px;display:none;pointer-events:all;backdrop-filter:blur(4px)}
+#inv-panel.open{display:block}
+#inv-panel h3{color:#FFD700;margin-bottom:12px;text-align:center;font-size:16px}
+#inv-grid{display:flex;flex-wrap:wrap;gap:5px;justify-content:center}
+.inv-slot{width:48px;height:48px;background:rgba(255,255,255,0.05);border:1px solid #444;border-radius:8px;display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:22px;transition:0.15s}
+.inv-slot:hover{background:rgba(255,255,255,0.12);border-color:#888}
+#name-tag{position:absolute;bottom:50%;left:50%;transform:translate(-50%,0);color:#fff;font-size:12px;font-weight:bold;text-shadow:0 0 8px rgba(0,0,0,0.9);white-space:nowrap;pointer-events:none}
+</style>
+</head>
+<body>
+<div id="overlay">
+ <h1>🏰 Pixel Realm 3D</h1>
+ <p>A small 3D multiplayer world</p>
+ <input id="name-input" type="text" placeholder="Enter your name..." maxlength="16" autofocus>
+ <button id="join-btn">⚔️ Enter</button>
+</div>
+<div id="ui">
+ <div id="hud">
+  <div>⚔️ Lv.<span id="hud-lvl">1</span> · 👥 <span id="hud-players">0</span> · 🪙 <span id="hud-gold">0</span></div>
+ </div>
+ <div id="hp-bar">
+  <div id="hp-bg"><div id="hp-fill" style="width:100%"></div></div>
+  <div id="xp-bg"><div id="xp-bar" style="width:0%"></div></div>
+  <div id="hud-labels">HP <span id="hp-text">100/100</span> · <span id="xp-text">0</span> XP</div>
+ </div>
+ <div id="chat">
+  <div id="chat-msgs"></div>
+  <input id="chat-input" type="text" placeholder="Chat..." maxlength="60">
+ </div>
+ <div id="controls">WASD move · SPACE attack · E pickup<br>I inventory · ENTER chat</div>
+</div>
+<div id="inv-panel">
+ <h3>🎒 Inventory</h3>
+ <div id="inv-grid"></div>
+ <p style="color:#666;font-size:10px;text-align:center;margin-top:8px">Click to use · I to close</p>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/controls/OrbitControls.js';
+
+// --- DOM refs ---
+const overlay=document.getElementById("overlay"),nameInput=document.getElementById("name-input"),joinBtn=document.getElementById("join-btn");
+const chatInput=document.getElementById("chat-input"),chatMsgs=document.getElementById("chat-msgs");
+const hpFill=document.getElementById("hp-fill"),hpText=document.getElementById("hp-text");
+const xpBar=document.getElementById("xp-bar"),xpText=document.getElementById("xp-text");
+const hudLvl=document.getElementById("hud-lvl"),hudPlayers=document.getElementById("hud-players"),hudGold=document.getElementById("hud-gold");
+const invPanel=document.getElementById("inv-panel"),invGrid=document.getElementById("inv-grid");
+
+// --- Three.js Setup ---
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x1a1a2e);
+scene.fog=new THREE.Fog(0x1a1a2e,30,60);
+
+const camera=new THREE.PerspectiveCamera(60,window.innerWidth/window.innerHeight,0.1,100);
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(window.innerWidth,window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));
+renderer.shadowMap.enabled=true;
+renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure=1.2;
+document.body.prepend(renderer.domElement);
+
+// --- Lighting ---
+const ambient=new THREE.AmbientLight(0x404060,0.6);
+scene.add(ambient);
+
+const hemi=new THREE.HemisphereLight(0x87ceeb,0x3a2d1a,0.8);
+scene.add(hemi);
+
+const sun=new THREE.DirectionalLight(0xffeedd,1.8);
+sun.position.set(15,25,10);
+sun.castShadow=true;
+sun.shadow.mapSize.width=2048;
+sun.shadow.mapSize.height=2048;
+sun.shadow.camera.near=0.1;
+sun.shadow.camera.far=50;
+sun.shadow.camera.left=-30;
+sun.shadow.camera.right=30;
+sun.shadow.camera.top=30;
+sun.shadow.camera.bottom=-30;
+scene.add(sun);
+
+const fill=new THREE.DirectionalLight(0x8888ff,0.3);
+fill.position.set(-10,10,-10);
+scene.add(fill);
+
+// --- Room (20x20 floor) ---
+const ROOM_SIZE=10;
+const WALL_HEIGHT=4;
+
+// Floor
+const floorGeo=new THREE.PlaneGeometry(ROOM_SIZE*2,ROOM_SIZE*2);
+const floorMat=new THREE.MeshStandardMaterial({color:0x5a4a3a,roughness:0.9,metalness:0});
+const floor=new THREE.Mesh(floorGeo,floorMat);
+floor.rotation.x=-Math.PI/2;
+floor.receiveShadow=true;
+scene.add(floor);
+
+// Grid pattern on floor
+const gridHelper=new THREE.GridHelper(ROOM_SIZE*2,ROOM_SIZE*2,0x8B7355,0x7a6a4a);
+gridHelper.position.y=0.05;
+scene.add(gridHelper);
+
+// Walls
+const wallMat=new THREE.MeshStandardMaterial({color:0x6a5a4a,roughness:0.8,metalness:0});
+function addWall(x,y,z,w,h,d,color){
+ const mat=color?new THREE.MeshStandardMaterial({color,roughness:0.7,metalness:0}):wallMat;
+ const geo=new THREE.BoxGeometry(w,h,d);
+ const mesh=new THREE.Mesh(geo,mat);
+ mesh.position.set(x,y,z);
+ mesh.castShadow=true;
+ mesh.receiveShadow=true;
+ scene.add(mesh);return mesh
+}
+// Back wall
+addWall(0,WALL_HEIGHT/2,-ROOM_SIZE,ROOM_SIZE*2,WALL_HEIGHT,0.3);
+// Left wall
+addWall(-ROOM_SIZE,WALL_HEIGHT/2,0,0.3,WALL_HEIGHT,ROOM_SIZE*2);
+// Right wall  
+addWall(ROOM_SIZE,WALL_HEIGHT/2,0,0.3,WALL_HEIGHT,ROOM_SIZE*2);
+// Front wall with door opening
+addWall(-ROOM_SIZE*0.6,WALL_HEIGHT/2,ROOM_SIZE,ROOM_SIZE*0.8,WALL_HEIGHT,0.3); // left section
+addWall(ROOM_SIZE*0.6,WALL_HEIGHT/2,ROOM_SIZE,ROOM_SIZE*0.8,WALL_HEIGHT,0.3); // right section
+addWall(0,WALL_HEIGHT-0.5,ROOM_SIZE,1.8,0.5,0.3); // top beam
+
+// Door frame
+const doorMat=new THREE.MeshStandardMaterial({color:0x8B5A2B});
+addWall(-0.9,1,ROOM_SIZE-0.1,0.15,2,0.3,0x8B5A2B); // left jamb
+addWall(0.9,1,ROOM_SIZE-0.1,0.15,2,0.3,0x8B5A2B); // right jamb
+
+// Ceiling beams
+const beamMat=new THREE.MeshStandardMaterial({color:0x5a3a2a,roughness:0.9});
+for(let x=-ROOM_SIZE+2;x<ROOM_SIZE;x+=3.5){
+ const b=new THREE.Mesh(new THREE.BoxGeometry(0.3,0.2,ROOM_SIZE*1.8),beamMat);
+ b.position.set(x,WALL_HEIGHT-0.1,0);scene.add(b)
+}
+
+// --- Furniture ---
+function addTable(x,z){
+ const tMat=new THREE.MeshStandardMaterial({color:0x6a4a2a,roughness:0.8});
+ const top=new THREE.Mesh(new THREE.BoxGeometry(2,0.1,1.2),tMat);
+ top.position.set(x,0.8,z);top.castShadow=true;top.receiveShadow=true;scene.add(top);
+ for(let dx of[-0.8,0.8])for(let dz of[-0.4,0.4]){
+  const leg=new THREE.Mesh(new THREE.BoxGeometry(0.1,0.8,0.1),tMat);
+  leg.position.set(x+dx,0.4,z+dz);scene.add(leg)
+ }
+}
+function addChair(x,z,rot=0){
+ const cMat=new THREE.MeshStandardMaterial({color:0x5a3a2a,roughness:0.8});
+ const seat=new THREE.Mesh(new THREE.BoxGeometry(0.6,0.1,0.6),cMat);
+ seat.position.set(x,0.5,z);seat.castShadow=true;scene.add(seat);
+ const back=new THREE.Mesh(new THREE.BoxGeometry(0.6,0.6,0.08),cMat);
+ back.position.set(x+0.35,0.7,z);scene.add(back);
+ for(let dx of[-0.2,0.2])for(let dz of[-0.2,0.2]){
+  const leg=new THREE.Mesh(new THREE.BoxGeometry(0.06,0.5,0.06),cMat);
+  leg.position.set(x+dx,0.25,z+dz);scene.add(leg)
+ }
+}
+function addLamp(x,z){
+ const lMat=new THREE.MeshStandardMaterial({color:0x8a7a5a,emissive:0xffaa44,emissiveIntensity:0.3});
+ const base=new THREE.Mesh(new THREE.CylinderGeometry(0.3,0.4,0.1,8),lMat);
+ base.position.set(x,0.05,z);scene.add(base);
+ const pole=new THREE.Mesh(new THREE.CylinderGeometry(0.05,0.05,0.8,8),new THREE.MeshStandardMaterial({color:0x6a5a4a}));
+ pole.position.set(x,0.45,z);scene.add(pole);
+ const shade=new THREE.Mesh(new THREE.ConeGeometry(0.25,0.2,8),lMat);
+ shade.position.set(x,0.9,z);scene.add(shade);
+ const pl=new THREE.PointLight(0xffaa44,0.8,6);
+ pl.position.set(x,0.9,z);scene.add(pl);
+}
+
+addTable(-3,-2);
+addChair(-3+0.8,-2+0.6,0);
+addChair(-3-0.8,-2-0.6,Math.PI);
+addTable(4,3);
+addLamp(5,-4);
+addLamp(-5,-4);
+addLamp(0,4);
+
+// Rug in center
+const rugMat=new THREE.MeshStandardMaterial({color:0x8B2252,roughness:0.6});
+const rug=new THREE.Mesh(new THREE.PlaneGeometry(4,3),rugMat);
+rug.rotation.x=-Math.PI/2;rug.position.set(0,0.05,0);scene.add(rug);
+
+// Torch sconces on walls
+for(let z of[-6,-3,0,3,6]){
+ const tMat=new THREE.MeshStandardMaterial({color:0x6a4a2a});
+ const b=new THREE.Mesh(new THREE.BoxGeometry(0.15,0.3,0.15),tMat);
+ b.position.set(-ROOM_SIZE+0.15,WALL_HEIGHT-0.5,z);scene.add(b);
+ const fire=new THREE.PointLight(0xff6600,0.5,5);
+ fire.position.set(-ROOM_SIZE+0.15,WALL_HEIGHT-0.5,z);scene.add(fire);
+ const b2=b.clone();b2.position.set(ROOM_SIZE-0.15,WALL_HEIGHT-0.5,z);scene.add(b2);
+ const fire2=fire.clone();fire2.position.set(ROOM_SIZE-0.15,WALL_HEIGHT-0.5,z);scene.add(fire2);
+}
+
+// --- Connection & Game State ---
+let ws,myId=null,players={};
+let inventory=[];
+let keys={},chatting=false,moveTimer=0;
+let px=0,py=0,dir=0;
+const playerMeshes={};
+const playerNameTags={};
+const SPEED=3.5;
+const ROOM_WALL=ROOM_SIZE-0.5;
+
+function connect(name){
+ ws=new WebSocket("ws://localhost:3001");
+ ws.onopen=()=>{ws.send(JSON.stringify({type:"name",name}));overlay.classList.add("hidden")};
+ ws.onmessage=e=>{
+  const m=JSON.parse(e.data);
+  switch(m.type){
+   case"init":myId=m.id;px=0;py=0;break;
+   case"player_join":{
+    players[m.player.id]=m.player;
+    if(m.player.id===myId){px=m.player.x||0;py=m.player.y||0}
+    createPlayerMesh(m.player);
+    updHUD();
+    break;
+   }
+   case"player_leave":{
+    delete players[m.id];
+    if(playerMeshes[m.id]){scene.remove(playerMeshes[m.id]);delete playerMeshes[m.id]}
+    if(playerNameTags[m.id]){document.body.removeChild(playerNameTags[m.id]);delete playerNameTags[m.id]}
+    updHUD();
+    break;
+   }
+   case"player_move":{
+    if(players[m.id]){
+     players[m.id].x=m.x;players[m.id].y=m.y;
+     const mesh=playerMeshes[m.id];
+     if(mesh){
+      const target=new THREE.Vector3((m.x||0)/3,(m.y||0)/3);
+      // We're using positions from 2D server, scale down
+      mesh.position.x=m.x*0.3-5;
+      mesh.position.z=m.y*0.3-5;
+     }
+    }
+    break;
+   }
+   case"player_update":{
+    if(players[m.id]){
+     Object.assign(players[m.id],m);
+     if(m.id===myId)updHUD();
+    }
+    break;
+   }
+   case"chat":addChat(m.name,m.text);break;
+   case"inventory_update":{if(m.id===myId){inventory=m.inventory;renderInv()}}break;
+   case"player_heal":break;
+   case"level_up":if(m.id===myId)addChat("System","🎉 Leveled up to "+m.level+"!");break;
+   case"monster_hit":break;
+   case"monster_die":break;
+   case"monster_spawn":break;
+  }
+ };
+ ws.onclose=()=>{addChat("System","⚠️ Disconnected");setTimeout(()=>connect(name),2000)};
+}
+
+function createPlayerMesh(p){
+ const group=new THREE.Group();
+ // Body
+ const bodyMat=new THREE.MeshStandardMaterial({color:p.color||0xFF6B6B,roughness:0.5});
+ const body=new THREE.Mesh(new THREE.CapsuleGeometry(0.25,0.4,8,12),bodyMat);
+ body.position.y=0.6;body.castShadow=true;group.add(body);
+ // Head
+ const headMat=new THREE.MeshStandardMaterial({color:p.color||0xFF6B6B,roughness:0.4});
+ const head=new THREE.Mesh(new THREE.SphereGeometry(0.2,12,12),headMat);
+ head.position.y=1.1;head.castShadow=true;group.add(head);
+ // Eyes
+ const eyeMat=new THREE.MeshStandardMaterial({color:0xffffff});
+ const lEye=new THREE.Mesh(new THREE.SphereGeometry(0.04,8,8),eyeMat);
+ lEye.position.set(-0.08,1.12,0.15);group.add(lEye);
+ const rEye=new THREE.Mesh(new THREE.SphereGeometry(0.04,8,8),eyeMat);
+ rEye.position.set(0.08,1.12,0.15);group.add(rEye);
+ const pupilMat=new THREE.MeshStandardMaterial({color:0x111111});
+ const lPupil=new THREE.Mesh(new THREE.SphereGeometry(0.025,8,8),pupilMat);
+ lPupil.position.set(-0.08,1.12,0.18);group.add(lPupil);
+ const rPupil=new THREE.Mesh(new THREE.SphereGeometry(0.025,8,8),pupilMat);
+ rPupil.position.set(0.08,1.12,0.18);group.add(rPupil);
+ // Position from player data
+ const scale=0.3;
+ group.position.x=(p.x||0)*scale-5;
+ group.position.z=(p.y||0)*scale-5;
+ group.position.y=0;
+ scene.add(group);
+ playerMeshes[p.id]=group;
+}
+
+function send(type,data){if(ws&&ws.readyState===1)ws.send(JSON.stringify(Object.assign({type},data)))}
+
+function addChat(name,text){
+ const d=document.createElement("div");const s=document.createElement("span");
+ s.style.color="#FFD700";s.textContent=name+": ";d.appendChild(s);d.append(text);
+ chatMsgs.appendChild(d);chatMsgs.scrollTop=chatMsgs.scrollHeight;
+ if(chatMsgs.children.length>60)chatMsgs.removeChild(chatMsgs.firstChild)
+}
+
+function updHUD(){
+ const me=players[myId];if(!me)return;
+ hudLvl.textContent=me.level||1;hudPlayers.textContent=Object.keys(players).length;
+ hudGold.textContent=me.gold||0;
+ const hpPct=((me.hp||100)/(me.maxHp||100))*100;hpFill.style.width=hpPct+"%";
+ hpText.textContent=(me.hp||100)+"/"+(me.maxHp||100);
+ const xpPct=((me.xp||0)/(me.nextLevelXp||30))*100;xpBar.style.width=Math.min(xpPct,100)+"%";
+ xpText.textContent=(me.xp||0)+"/"+(me.nextLevelXp||30)
+}
+
+function renderInv(){
+ invGrid.innerHTML="";if(inventory.length===0){invGrid.innerHTML='<div style="color:#666;font-size:12px;padding:10px">Empty</div>';return}
+ const counts={};inventory.forEach(i=>{counts[i]=(counts[i]||0)+1});
+ Object.entries(counts).forEach(([item,cnt])=>{
+  const div=document.createElement("div");div.className="inv-slot";div.textContent="🧪";
+  div.onclick=()=>send("use_item",{item});invGrid.appendChild(div);
+  if(cnt>1){const l=document.createElement("span");l.style.cssText="position:absolute;bottom:2px;right:4px;font-size:9px;color:#aaa";l.textContent=cnt;div.style.position="relative";div.appendChild(l)}
+ })
+}
+
+// --- Join ---
+joinBtn.onclick=()=>{const n=nameInput.value.trim()||"Adventurer";connect(n)};
+nameInput.onkeydown=e=>{if(e.key==="Enter")joinBtn.click()};
+
+// --- Chat ---
+chatInput.onfocus=()=>chatting=true;
+chatInput.onblur=()=>chatting=false;
+chatInput.onkeydown=e=>{
+ if(e.key==="Enter"&&chatInput.value.trim()){send("chat",{text:chatInput.value.trim()});chatInput.value=""}
+ if(e.key==="Escape")chatInput.blur()
+};
+
+// --- Keyboard ---
+document.onkeydown=e=>{
+ const k=e.key.toLowerCase();keys[k]=true;
+ if(k===" "&&!chatting){e.preventDefault();send("attack")}
+ if(k==="e"&&!chatting){send("pickup",{dropId:0})}
+ if(k==="i"&&!chatting){invPanel.classList.toggle("open");renderInv()}
+ if(k==="enter"&&!chatting)chatInput.focus();
+ if(k==="escape"){chatInput.blur();invPanel.classList.remove("open")}
+};
+document.onkeyup=e=>{keys[e.key.toLowerCase()]=false};
+
+// --- Resize ---
+window.onresize=()=>{camera.aspect=window.innerWidth/window.innerHeight;camera.updateProjectionMatrix();renderer.setSize(window.innerWidth,window.innerHeight)};
+
+// --- Game Loop ---
+let last=0;
+function loop(time){
+ const dt=Math.min((time-last)/1000,0.1);last=time;
+ const me=players[myId];
+ if(me&&ws&&ws.readyState===1){
+  let dx=0,dy=0;
+  if(keys["w"]||keys["arrowup"])dy=-1;
+  if(keys["s"]||keys["arrowdown"])dy=1;
+  if(keys["a"]||keys["arrowleft"])dx=-1;
+  if(keys["d"]||keys["arrowright"])dx=1;
+  if(dx!==0||dy!==0){
+   if(dx!==0&&dy!==0){dx*=0.707;dy*=0.707}
+   const nx=px+dx*SPEED*dt,ny=py+dy*SPEED*dt;
+   // Room collision
+   const limit=ROOM_WALL/0.3;
+   if(Math.abs(nx*0.3-5)<ROOM_WALL&&Math.abs(ny*0.3-5)<ROOM_WALL){px=nx;py=ny}
+   else{
+    if(Math.abs((px*0.3-5)+dx*SPEED*dt*0.3)<ROOM_WALL)px+=dx*SPEED*dt;
+    if(Math.abs((py*0.3-5)+dy*SPEED*dt*0.3)<ROOM_WALL)py+=dy*SPEED*dt
+   }
+   moveTimer+=dt;
+   if(moveTimer>0.05){send("move",{x:Math.round(px),y:Math.round(py)});moveTimer=0}
+  }
+  // Update own mesh
+  const mesh=playerMeshes[myId];
+  if(mesh){
+   mesh.position.x=px*0.3-5;
+   mesh.position.z=py*0.3-5;
+   if(dx!==0||dy!==0)mesh.rotation.y=Math.atan2(-dx,dy);
+  }
+  // Camera follows player
+  if(mesh){
+   camera.position.set(mesh.position.x+4,3.5,mesh.position.z+4);
+   camera.lookAt(mesh.position.x,0.5,mesh.position.z);
+  }
+ }
+ renderer.render(scene,camera);
+ requestAnimationFrame(loop);
+}
+
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
